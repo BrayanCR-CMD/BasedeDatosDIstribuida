@@ -28,9 +28,6 @@ puerto_sucursal_a      = 8002
 puerto_sucursal_b      = 8003
 puerto_interfaz        = 8080
 
-# ============================================================================
-#  MATRIZ (Computadora 1) : Publicador / Distribuidor
-# ============================================================================
 [matriz]
 rol            = matriz
 id_sucursal    = 1
@@ -39,36 +36,30 @@ instancia      = MSSQLSERVER
 base           = BD_Empresa_Central
 prefijo_folio  = MAT-
 puerto         = 8001
-usar_windows   = si
+usar_windows   = no
 usuario        = sa
-password       =
+password       = Brayan_1
 
-# ============================================================================
-#  SUCURSAL A (Computadora 2) : Suscriptor Pull
-# ============================================================================
 [sucursal_a]
 rol            = sucursal
 id_sucursal    = 2
-host           = BRAYANCR
-instancia      = MSSQLSERVER
+host           = MIGUE18
+instancia      = SQLEXPRESS
 base           = BD_Sucursal_A
 prefijo_folio  = SUCA-
 puerto         = 8002
-usar_windows   = si
+usar_windows   = no
 usuario        = sa
-password       =
+password       = sa
 
-# ============================================================================
-#  SUCURSAL B (Computadora 3) : Suscriptor Pull
-# ============================================================================
 [sucursal_b]
 rol            = sucursal
 id_sucursal    = 3
-host           = BRAYANCR
+host           = mike-VivoBook-ASUSLaptop-X512JAU-F512JA
 instancia      = MSSQLSERVER
 base           = BD_Sucursal_B
 prefijo_folio  = SUCB-
 puerto         = 8003
-usar_windows   = si
+usar_windows   = no
 usuario        = sa
-password       =
+password       = sa
