@@ -1,0 +1,419 @@
+========================================================================
+ GUIA DE DESPLIEGUE Y CONEXION EN RED LOCAL (WIFI / LAN)
+ Proyecto: Base de Datos Distribuida
+           Matriz (Publicador) + Sucursal A + Sucursal B (Suscriptores Pull)
+ Materia:  Bases de datos distribuidas
+========================================================================
+
+Esta guia explica, paso a paso, como conectar tu laptop (base central /
+Matriz) con las otras 2 laptops por la red WiFi/LAN, como activar los
+servicios y protocolos de SQL Server, y como dejar andando la replicacion.
+
+------------------------------------------------------------------------
+ 0. ARQUITECTURA (ten claro esto antes de empezar)
+------------------------------------------------------------------------
+
+  Laptop 1  ->  MATRIZ / Publicador / Distribuidor   BD_Empresa_Central
+  Laptop 2  ->  SUCURSAL A / Suscriptor Pull          BD_Sucursal_A
+  Laptop 3  ->  SUCURSAL B / Suscriptor Pull          BD_Sucursal_B
+
+  Como fluye la informacion (IMPORTANTE):
+   - REPLICACION TRANSACCIONAL: va SOLO de la Matriz hacia las sucursales
+     (Matriz -> Sucursal A, Matriz -> Sucursal B). Es de tipo "Pull"
+     (las sucursales extraen) y de solo lectura.
+   - Los CATALOGOS (Sucursales, Marcas, Lineas, Medidas, Clientes,
+     Productos) se administran UNICAMENTE en la Matriz y se copian solos a
+     las sucursales. Si cambias un catalogo en la Matriz, en segundos/
+     minutos se refleja en las sucursales.
+   - Las tablas OPERATIVAS (Ventas, DetallesVenta, Inventarios) son
+     LOCALES de cada nodo y NO se copian a la Matriz. Se ven en conjunto
+     desde la interfaz web (que consulta la API de cada nodo).
+   - Si quieres que las ventas de las sucursales queden "dentro" de la
+     base central, mira la seccion 8 (opciones de consolidacion).
+
+  Nombres de ejemplo que usaremos (CAMBIA por los tuyos reales):
+   - Laptop central  =  LAPTOP-MATRIZ   (la tuya)
+   - Laptop sucursal A =  LAPTOP-A
+   - Laptop sucursal B =  LAPTOP-B
+
+========================================================================
+ 1. REQUISITOS EN LAS 3 LAPTOPS
+========================================================================
+
+ 1.1 Software / componentes (en las TRES laptops)
+   - Windows 10/11.
+   - SQL Server (instancia por defecto  ->  MSSQLSERVER). Con "Database
+     Engine Services" y "SQL Server Replication" instalados.
+   - SQL Server Configuration Manager.
+   - SQL Server Management Studio (SSMS)  (recomendado para configurar).
+   - Python 3.10 o superior.
+   - El driver "ODBC Driver 17 for SQL Server" (normalmente ya viene).
+   - El proyecto completo (esta carpeta) copiado en las 3 laptops.
+
+ 1.2 Servicios de Windows que deben estar ACTIVOS y en "Automatico"
+     (se configuran en la seccion 2):
+       - SQL Server (MSSQLSERVER)
+       - SQL Server Agent (MSSQLSERVER)     <-- obligatorio para replicar
+       - SQL Server Browser
+       - Servidor (LanmanServer)            <-- para compartir carpetas
+       - Explorador de equipos (LanmanWorkstation)
+
+ 1.3 Cuenta de arranque de SQL Server (recomendado)
+     Deja "SQL Server Agent" con la misma cuenta del servicio SQL Server
+     o con una cuenta que tenga permisos en la carpeta de instantaneas
+     (seccion 3.5). Para laboratorio, la cuenta por defecto funciona.
+
+========================================================================
+ 2. CONFIGURAR SQL SERVER (HAZLO EN LAS 3 LAPTOPS)
+========================================================================
+
+ PASO 2.1  Habilitar TCP/IP y el puerto 1433
+   1) Abre "SQL Server Configuration Manager".
+   2) Ve a: Configuracion de red de SQL Server -> Protocolos de
+      MSSQLSERVER.
+   3) Clic derecho en "TCP/IP" -> "Habilitar".
+   4) Doble clic en "TCP/IP" -> pestana "Direcciones IP":
+        - Desplazate hasta "IPAll".
+        - Deja "TCP Dynamic Ports" VACIO.
+        - En "TCP Port" escribe:  1433
+   5) Aplica y acepta.
+
+ PASO 2.2  Habilitar SQL Server Browser
+   1) En el mismo Configuration Manager -> "Servicios de SQL Server".
+   2) Clic derecho en "SQL Server Browser" -> Propiedades.
+   3) "Modo de inicio" = Automatico -> Iniciar.
+   (Sirve para que las otras laptops encuentren la instancia por nombre.)
+
+ PASO 2.3  SQL Server Agent automatico
+   1) "Servicios de SQL Server" -> "SQL Server Agent (MSSQLSERVER)".
+   2) "Modo de inicio" = Automatico -> Iniciar.
+   (Sin esto NO se ejecutan los agentes de replicacion.)
+
+ PASO 2.4  Autenticacion mixta + usuario sa habilitado
+   1) Abre SSMS y conectate a la instancia.
+   2) Clic derecho en el servidor -> "Propiedades" -> "Seguridad".
+   3) Marca: "Modo de autenticacion de SQL Server y Windows".
+   4) Acepta y REINICIA el servicio "SQL Server (MSSQLSERVER)".
+   5) En SSMS: Seguridad -> Inicios de sesion -> "sa" -> clic derecho
+      "Propiedades":
+        - Estado -> "Habilitado" (Login habilitado).
+        - General -> define una contrasena y ANOTALA.
+      (Esta misma contrasena se pone en config.txt, seccion 4.)
+
+ PASO 2.5  Permitir conexiones remotas al servidor
+   1) SSMS -> propiedades del servidor -> "Conexiones".
+   2) Marca "Permitir conexiones remotas con este servidor".
+
+ PASO 2.6  Reiniciar los servicios
+   En "Servicios de SQL Server" del Configuration Manager, deten y vuelve
+   a iniciar: SQL Server (MSSQLSERVER), SQL Server Agent y SQL Server
+   Browser. (Cambios de TCP/IP y de autenticacion requieren reinicio.)
+
+ PRUEBA RAPIDA LOCAL:
+   Abre SSMS y conectate escribiendo en "Nombre del servidor":
+       localhost,1433
+   con usuario "sa" y su contrasena. Si entra, vas bien.
+
+========================================================================
+ 3. CONFIGURAR LA RED (WIFI / LAN) ENTRE LAS 3 LAPTOPS
+========================================================================
+
+ PASO 3.1  Conectar las 3 al mismo WiFi o switch
+   - Todas al MISMO WiFi (o al mismo switch). Importante: el perfil de la
+     red debe ser "Privada", no "Publica", para que Windows permita el
+     descubrimiento y las conexiones entrantes.
+   - Para ponerla en Privada (PowerShell como administrador):
+       Set-NetConnectionProfile -NetworkCategory Private
+
+ PASO 3.2  Conoce el NOMBRE de cada laptop
+   En cada laptop ejecuta en CMD:   hostname
+   Anota los 3 nombres:  LAPTOP-MATRIZ, LAPTOP-A, LAPTOP-B.
+   (El nombre de la laptop central es el que se usara como "Publicador"/
+    servidor en config.txt y en la replicacion.)
+
+ PASO 3.3  IP fija o reservada (RECOMENDADO)
+   Aunque se puede usar el nombre, en WiFi el nombre a veces no resuelve
+   bien. Lo mas estable es fijar IP en cada laptop:
+      LAPTOP-MATRIZ  ->  192.168.1.10
+      LAPTOP-A       ->  192.168.1.11
+      LAPTOP-B       ->  192.168.1.12
+      Mascara         ->  255.255.255.0
+      Puerta enlace   ->  192.168.1.1   (la de tu router)
+   Windows: Configuracion -> Red e Internet -> WiFi -> Administrar redes
+   conocidas -> Propiedades -> Asignacion de IP -> Manual (IPv4).
+   Apunta la IP de la Matriz (ej. 192.168.1.10): la usaras en config.txt.
+
+ PASO 3.4  Probar conectividad
+   Desde la Matriz:
+       ping 192.168.1.11        (Sucursal A)
+       ping 192.168.1.12        (Sucursal B)
+   Desde cada sucursal:
+       ping 192.168.1.10        (Matriz)
+   Deben responder sin perdidas. Si no responde, el firewall de esa laptop
+   esta bloqueando (revisa la seccion 3.6).
+
+ PASO 3.5  Carpeta compartida de instantaneas (en la Matriz)
+   La Matriz publica las "instantaneas" (snapshots) de los catalogos en una
+   carpeta que las sucursales deben poder leer por red.
+   1) En la Matriz crea la carpeta:   C:\ReplData
+   2) Clic derecho -> Propiedades -> Compartir -> Uso compartido avanzado:
+        - "Compartir esta carpeta" = SI.
+        - Nombre del recurso:   ReplData
+        - Permisos -> agrega "Todos" con "Lectura" (para laboratorio).
+      La ruta de red sera:   \\LAPTOP-MATRIZ\ReplData
+   3) En la pestana "Seguridad" (NTFS) da permiso al menos de Lectura a la
+      cuenta del Agente (o a "Todos" en laboratorio).
+   NOTA: el proyecto detecta automaticamente si las 3 laptops son el mismo
+   equipo (usa C:\ReplData) o equipos distintos (usa \\LAPTOP-MATRIZ\ReplData).
+
+ PASO 3.6  Reglas de Firewall (Windows Defender Firewall)
+   En CADA laptop -> Firewall de Windows Defender -> Configuracion
+   avanzada -> Reglas de entrada -> Nueva regla (Tipo: Puerto, TCP/UDP):
+
+     Puerto 1433  TCP   -> SQL Server (conexiones de base de datos)
+     Puerto 1434  UDP   -> SQL Server Browser (detectar la instancia)
+     Puerto 445   TCP   -> Compartir archivos e impresoras (carpeta
+                           \\LAPTOP-MATRIZ\ReplData)
+     Puerto 135   TCP   -> RPC/SMB (ayuda al acceso de red en lab.)
+     Puertos 8001-8003 TCP -> APIs de los nodos (Matriz/Suc.A/Suc.B)
+     Puerto 8080  TCP   -> Interfaz web (panel)
+   Forma facil: la primera vez que Windows pregunte, marca "Redes
+   privadas". O crea la regla a mano como se indica arriba.
+
+========================================================================
+ 4. CONFIGURAR EL PROYECTO (archivo config.txt)
+========================================================================
+
+ Abre "config.txt" en la raiz del proyecto y ajusta los HOST con los
+ nombres (o las IP) reales. El MISMO config.txt debe estar en las 3 laptops
+ (copia la carpeta completa tal cual a las 3).
+
+ Ejemplo de config.txt para 3 laptops (usa "sa" como pide la practica):
+
+ ----------------------------------------------------------------------
+ [general]
+ carpeta_snapshots      = C:\ReplData
+ recurso_snapshots      = ReplData
+ base_distribucion      = distribucion
+ publicacion            = Pub_Empresa_Sucursales
+ articulos_replicados   = Sucursales,Marcas,Lineas,Medidas,Clientes,Productos
+ password_distribuidor  = Distrib1!2024
+ job_login              =
+ job_password           =
+ puerto_matriz          = 8001
+ puerto_sucursal_a      = 8002
+ puerto_sucursal_b      = 8003
+ puerto_interfaz        = 8080
+
+ [matriz]
+ rol            = matriz
+ id_sucursal    = 1
+ host           = 192.168.1.10
+ instancia      = MSSQLSERVER
+ base           = BD_Empresa_Central
+ prefijo_folio  = MAT-
+ puerto         = 8001
+ usar_windows   = no
+ usuario        = sa
+ password       = TuClaveSa
+
+ [sucursal_a]
+ rol            = sucursal
+ id_sucursal    = 2
+ host           = 192.168.1.11
+ instancia      = MSSQLSERVER
+ base           = BD_Sucursal_A
+ prefijo_folio  = SUCA-
+ puerto         = 8002
+ usar_windows   = no
+ usuario        = sa
+ password       = TuClaveSa
+
+ [sucursal_b]
+ rol            = sucursal
+ id_sucursal    = 3
+ host           = 192.168.1.12
+ instancia      = MSSQLSERVER
+ base           = BD_Sucursal_B
+ prefijo_folio  = SUCB-
+ puerto         = 8003
+ usar_windows   = no
+ usuario        = sa
+ password       = TuClaveSa
+ ----------------------------------------------------------------------
+
+ Notas:
+  - "usar_windows = no" usa el usuario/contasena "sa" (autenticacion SQL,
+    como pide la practica). Si prefieres autenticacion de Windows, pon
+    "usar_windows = si" y deja usuario/password vacios.
+  - "host" puede ser el NOMBRE de la laptop (LAPTOP-MATRIZ) o la IP fija.
+    Se recomienda la IP si el nombre no resuelve bien en WiFi.
+  - Las 3 laptops deben tener exactamente los mismos 3 bloques.
+
+========================================================================
+ 5. LEVANTAR LA ESTRUCTURA (se hace UNA VEZ, desde la MATRIZ)
+========================================================================
+
+ En la laptop central (Matriz), con todo configurado:
+   1) Instala el driver de Python:
+        pip install -r requirements.txt
+   2) Crea las 3 bases, el esquema, los datos y la replicacion:
+        python bootstrap/provisionar.py
+      Este script (idempotente, se puede repetir sin romper nada):
+        - Crea BD_Empresa_Central, BD_Sucursal_A y BD_Sucursal_B.
+        - Crea las tablas y carga los catalogos de ejemplo.
+        - Configura el Distribuidor, la Publicacion y las Suscripciones
+          Pull hacia Sucursal A y B, y genera la instantanea inicial.
+   3) Verifica el resultado:
+        python bootstrap/provisionar.py --verificar
+
+ Si algo va mal despues, puedes rehacer solo partes:
+        python bootstrap/provisionar.py --solo-bases     (solo bases+datos)
+        python bootstrap/provisionar.py --replicacion    (solo replicacion)
+
+========================================================================
+ 6. ARRANCAR LOS NODOS Y LA INTERFAZ
+========================================================================
+
+ OJO: el config.txt debe estar en las 3 laptops (con los mismos 3 bloques),
+ porque cada laptop lee su propia seccion.
+
+ OPCION A - Despliegue real (3 laptops separadas):
+    - En la MATRIZ    (LAPTOP-MATRIZ):  python matriz/servidor.py
+                                        python interfaz/servidor.py
+    - En SUCURSAL A   (LAPTOP-A):       python sucursal_a/servidor.py
+    - En SUCURSAL B   (LAPTOP-B):       python sucursal_b/servidor.py
+
+ OPCION B - Prueba en UNA sola laptop (todo junto):
+    - En esa laptop:  python iniciar.py
+      Levanta los 3 nodos y la interfaz en un solo proceso.
+
+ La interfaz se abre en el navegador de la Matriz:
+        http://localhost:8080
+ Desde cualquier otra laptop de la red tambien puedes abrir:
+        http://192.168.1.10:8080      (IP de la Matriz)
+
+========================================================================
+ 7. VERIFICAR QUE LA REPLICACION FUNCIONE
+========================================================================
+
+ 1) Consola:   python bootstrap/provisionar.py --verificar
+    Debe listar la publicacion y las 2 suscripciones.
+
+ 2) Interfaz web -> pestana "Replicacion":
+    - Publicador, suscriptores y agentes de distribucion.
+    - Boton "Generar instantanea" y boton "Sincronizar ahora".
+
+ 3) En SSMS (en la Matriz):
+      -- Ver el estado de los agentes de distribucion
+      USE distribucion;
+      SELECT * FROM dbo.MSdistribution_agents;
+      -- Ver las suscripciones
+      SELECT publisher_db, subscriber_db, subscription_type, status
+      FROM dbo.MSsubscriptions;
+
+ 4) En SSMS (en la Matriz), mira los trabajos:
+      SELECT name FROM msdb.dbo.sysjobs WHERE name LIKE '%LAPTOP%';
+
+ PRUEBA PRACTICA (lo mas claro):
+    - En la MATRIZ inserta un producto nuevo en el catalogo (por el panel
+      web, pestana Catalogos -> Productos -> Nuevo registro).
+    - Espera unos segundos o pulsa "Sincronizar ahora".
+    - En la interfaz -> Ventas/Inventario NO cambia porque el catalogo se
+      replica; para comprobarlo consulta en la Sucursal A:
+          SELECT * FROM BD_Sucursal_A.dbo.Productos WHERE IdProducto = <nuevo>;
+      Ese registro ya aparece en la sucursal => la replicacion funciona.
+
+========================================================================
+ 8. COMO SE REFLEJAN LOS CAMBIOS
+========================================================================
+
+ 8.1 CAMBIOS EN LA MATRIZ -> SUCURSALES  (AUTOMATICO)
+   Cualquier INSERT / UPDATE / DELETE en los catalogos hecho en la Matriz
+   se replica automaticamente a Sucursal A y B (replicacion continua).
+   - Edita los catalogos SIEMPRE desde la Matriz o desde el panel web.
+
+ 8.2 CAMBIOS EN LAS SUCURSALES (Ventas / Inventario) -> MATRIZ
+   En este diseno NO se copian solos a la Matriz. Es intencional (asi lo
+   pide la practica): las ventas e inventario son LOCALES de cada nodo y se
+   aislar por IdSucursal (1=Matriz, 2=Suc. A, 3=Suc. B).
+   Lo que SI tienes:
+     - El panel web (pestanas Ventas, Inventario, Panel) consulta en vivo la
+       API de las 3 laptops y te muestra TODO junto, aunque cada dato siga
+       viviendo en su nodo.
+
+ 8.3 SI QUIERES QUE LOS DATOS DE LAS SUCURSALES QUEDEN EN LA CENTRAL
+   Tienes 3 caminos (de mas simple a mas complejo):
+
+   (A) Usar el panel web  -> ya funciona, no requiere cambios.
+       Es una "vista consolidada" en tiempo real.
+
+   (B) Consolidacion con Servidores Vinculados + Job del Agente SQL
+       (recomendado si necesitas los datos fisicamente en la central).
+       En la Matriz, una sola vez, crea los servidores vinculados:
+         EXEC sp_addlinkedserver @server='LAPTOP-A', @srvproduct='', @provider='SQLNCLI', @datasrc='192.168.1.11';
+         EXEC sp_addlinkedserver @server='LAPTOP-B', @srvproduct='', @provider='SQLNCLI', @datasrc='192.168.1.12';
+         EXEC sp_addlinkedsrvlogin @rmtsrvname='LAPTOP-A', @useself='false', @rmtuser='sa', @rmtpassword='TuClaveSa';
+         EXEC sp_addlinkedsrvlogin @rmtsrvname='LAPTOP-B', @useself='false', @rmtuser='sa', @rmtpassword='TuClaveSa';
+       Luego, con las tablas de respaldo en la central (por ejemplo
+       VentasConsolidadas, etc.), un Job del Agente SQL copia cada X minutos:
+         INSERT INTO dbo.VentasConsolidadas (IdVenta, FolioVenta, IdSucursal, IdCliente, Fecha, Total)
+         SELECT IdVenta, FolioVenta, IdSucursal, IdCliente, Fecha, Total
+         FROM [LAPTOP-A].BD_Sucursal_A.dbo.Ventas;
+
+   (C) Replicacion bidireccional (suscripciones actualizables / P2P):
+       Es la opcion mas potente pero la mas compleja de configurar y de
+       resolver conflictos. Solo si realmente lo necesitas.
+
+========================================================================
+ 9. SOLUCION DE PROBLEMAS (ERRORES COMUNES)
+========================================================================
+
+ - "No se pudo conectar al servidor" desde otra laptop:
+     * TCP/IP no habilitado o puerto distinto de 1433 (seccion 2.1).
+     * Servicio SQL Server detenido.
+     * Firewall bloqueando 1433 (seccion 3.6).
+     * Perfil de red en "Publica" en vez de "Privada" (seccion 3.1).
+     * Prueba:  telnet 192.168.1.10 1433   (si no conecta, es red/firewall).
+
+ - Error de autenticacion con "sa":
+     * Autenticacion en modo Windows unicamente (seccion 2.4).
+     * Usuario "sa" deshabilitado o contrasena distinta a la de config.txt.
+
+ - El agente de replicacion no corre / "Sin ejecuciones":
+     * SQL Server Agent detenido (seccion 2.3).
+     * Sucursales no pueden leer \\LAPTOP-MATRIZ\ReplData (seccion 3.5):
+       comprueba abriendo esa ruta desde el Explorador en la sucursal.
+
+ - "The process could not connect to distributor":
+     * La Matriz no es alcanzable por nombre/IP desde la sucursal, o el
+       usuario/clave de distribucion no coincide.
+
+ - El ping funciona pero SQL no:
+     * Suele ser firewall (puerto 1433) o TCP/IP deshabilitado.
+
+ - Cambie algo en un catalogo y no baja a las sucursales:
+     * Espera la sincronizacion o usa "Sincronizar ahora" en el panel.
+     * Verifica el resultado del agente en la pestana Replicacion.
+
+========================================================================
+10. CHECKLIST RAPIDO (antes de presentar)
+========================================================================
+
+ [ ] Las 3 laptops en el mismo WiFi, perfil de red "Privada".
+ [ ] TCP/IP habilitado con puerto 1433 en las 3.
+ [ ] SQL Server Browser corriendo en las 3.
+ [ ] SQL Server Agent en Automatico y corriendo en las 3.
+ [ ] Autenticacion mixta + usuario sa habilitado con la misma clave.
+ [ ] Reglas de firewall (1433 TCP, 1434 UDP, 445 TCP, 8001-8003, 8080).
+ [ ] Carpeta C:\ReplData creada y compartida como ReplData en la Matriz.
+ [ ] config.txt con los 3 bloques y los host/IP correctos en las 3 laptops.
+ [ ] pip install -r requirements.txt.
+ [ ] python bootstrap/provisionar.py  (desde la Matriz) sin errores.
+ [ ] Nodos arrancados (servidor.py en cada laptop o iniciar.py en una).
+ [ ] Interfaz abierta en http://localhost:8080 (Matriz).
+ [ ] Prueba: alta de catalogo en la Matriz y verificacion en la sucursal.
+
+========================================================================
+ Fin de la guia.  (Proyecto BD Distribuida - Matriz + Sucursal A + B)
+========================================================================

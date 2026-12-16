@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Base de Datos Distribuida &mdash; Panel</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="cabecera">
+    <div class="marca">
+      <h1>Empresa &mdash; Base de Datos Distribuida</h1>
+      <p class="subtitulo">Matriz (Publicador / Distribuidor) y Sucursales A / B (Suscriptores Pull)</p>
+    </div>
+    <div class="acciones-cabecera">
+      <span id="estado-global" class="chip chip-neutro">Cargando&hellip;</span>
+      <button id="boton-refrescar" class="boton">Actualizar</button>
+    </div>
+  </header>
+
+  <nav class="pestanas">
+    <button class="pestana activa" data-vista="panel">Panel</button>
+    <button class="pestana" data-vista="catalogos">Cat&aacute;logos</button>
+    <button class="pestana" data-vista="ventas">Ventas</button>
+    <button class="pestana" data-vista="inventario">Inventario</button>
+    <button class="pestana" data-vista="replicacion">Replicaci&oacute;n</button>
+  </nav>
+
+  <main>
+    <section id="vista-panel" class="vista activa">
+      <div class="barra-titulo">
+        <h2>Estado de los nodos</h2>
+        <button class="boton boton-suave" data-accion="recargar-panel">Refrescar</button>
+      </div>
+      <div id="tarjetas-nodos" class="rejilla-tarjetas"></div>
+    </section>
+
+    <section id="vista-catalogos" class="vista">
+      <div class="barra-titulo">
+        <h2>Cat&aacute;logos (tablas maestras)</h2>
+        <span class="nota">Se administran en la Matriz y se replican a las sucursales.</span>
+      </div>
+      <div class="fila-controles">
+        <label>Tabla
+          <select id="selector-catalogo"></select>
+        </label>
+        <button class="boton boton-suave" data-accion="recargar-catalogo">Refrescar</button>
+        <button id="boton-nuevo-catalogo" class="boton">Nuevo registro</button>
+      </div>
+      <div id="aviso-catalogo" class="aviso oculto"></div>
+      <div id="tabla-catalogo" class="contenedor-tabla"></div>
+      <div id="form-catalogo" class="panel-form oculto"></div>
+    </section>
+
+    <section id="vista-ventas" class="vista">
+      <div class="barra-titulo">
+        <h2>Ventas</h2>
+        <span class="nota">Cada venta se registra en el nodo seleccionado con su propio folio.</span>
+      </div>
+      <div class="fila-controles">
+        <label>Nodo
+          <select id="selector-ventas"></select>
+        </label>
+        <button class="boton boton-suave" data-accion="recargar-ventas">Refrescar</button>
+        <button id="boton-nueva-venta" class="boton">Registrar venta</button>
+      </div>
+      <div id="aviso-ventas" class="aviso oculto"></div>
+      <div id="tabla-ventas" class="contenedor-tabla"></div>
+      <div id="form-venta" class="panel-form oculto"></div>
+      <div id="detalle-venta" class="panel-form oculto"></div>
+    </section>
+
+    <section id="vista-inventario" class="vista">
+      <div class="barra-titulo">
+        <h2>Inventario</h2>
+        <span class="nota">Stock local por sucursal; se descuenta automaticamente al vender.</span>
+      </div>
+      <div class="fila-controles">
+        <label>Nodo
+          <select id="selector-inventario"></select>
+        </label>
+        <button class="boton boton-suave" data-accion="recargar-inventario">Refrescar</button>
+      </div>
+      <div id="aviso-inventario" class="aviso oculto"></div>
+      <div class="panel-form">
+        <h3>Ajustar existencias</h3>
+        <div class="rejilla-form">
+          <label>Producto<select id="inv-producto"></select></label>
+          <label>Stock actual<input id="inv-stock" type="number" min="0" value="0"></label>
+          <label>Stock m&iacute;nimo<input id="inv-minimo" type="number" min="0" value="0"></label>
+          <button id="boton-guardar-inventario" class="boton">Guardar</button>
+        </div>
+      </div>
+      <div id="tabla-inventario" class="contenedor-tabla"></div>
+    </section>
+
+    <section id="vista-replicacion" class="vista">
+      <div class="barra-titulo">
+        <h2>Replicaci&oacute;n transaccional</h2>
+        <span class="nota">Publicaci&oacute;n &uarr; Matriz, suscripciones Pull &darr; Sucursales.</span>
+      </div>
+      <div class="fila-controles">
+        <button class="boton" data-accion="snapshot">Generar instant&aacute;nea</button>
+        <button class="boton" data-accion="sincronizar">Sincronizar ahora</button>
+        <button class="boton boton-suave" data-accion="recargar-replicacion">Refrescar</button>
+      </div>
+      <div id="aviso-replicacion" class="aviso oculto"></div>
+      <div id="contenido-replicacion"></div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <span id="pie-info">Universidad Aut&oacute;noma de Sinaloa &middot; Bases de datos distribuidas</span>
+  </footer>
+
+  <div id="notificaciones" class="notificaciones"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

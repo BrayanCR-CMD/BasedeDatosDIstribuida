@@ -1,0 +1,74 @@
+# ============================================================================
+#  Proyecto : Base de Datos Distribuida  (Empresa: Matriz + 2 Sucursales)
+#  Motor    : SQL Server (replicacion transaccional)
+#  Interfaz : Web (Python, libreria estandar)
+#
+#  Edita los valores de host / instancia / usuario / password segun tus
+#  equipos. Para pruebas en un solo equipo deja el mismo host en los 3 nodos.
+# ============================================================================
+
+[general]
+# --- Replicacion (se configura en la Matriz / Publicador) -------------------
+carpeta_snapshots      = C:\ReplData
+recurso_snapshots      = ReplData
+base_distribucion      = distribucion
+publicacion            = Pub_Empresa_Sucursales
+# Catalogos (tablas maestras) que se replican de la Matriz a las sucursales
+articulos_replicados   = Sucursales,Marcas,Lineas,Medidas,Clientes,Productos
+# Contrasena de administracion del Distribuidor (distributor_admin)
+password_distribuidor  = Distrib1!2024
+# Cuenta de Windows para el trabajo del Agente de Distribucion de las
+# suscripciones Pull. Dejar vacio para usar la cuenta del Agente SQL Server.
+job_login              =
+job_password           =
+
+# --- Puertos de las APIs de cada nodo y de la interfaz web (red LAN) --------
+puerto_matriz          = 8001
+puerto_sucursal_a      = 8002
+puerto_sucursal_b      = 8003
+puerto_interfaz        = 8080
+
+# ============================================================================
+#  MATRIZ (Computadora 1) : Publicador / Distribuidor
+# ============================================================================
+[matriz]
+rol            = matriz
+id_sucursal    = 1
+host           = BRAYANCR
+instancia      = MSSQLSERVER
+base           = BD_Empresa_Central
+prefijo_folio  = MAT-
+puerto         = 8001
+usar_windows   = si
+usuario        = sa
+password       =
+
+# ============================================================================
+#  SUCURSAL A (Computadora 2) : Suscriptor Pull
+# ============================================================================
+[sucursal_a]
+rol            = sucursal
+id_sucursal    = 2
+host           = BRAYANCR
+instancia      = MSSQLSERVER
+base           = BD_Sucursal_A
+prefijo_folio  = SUCA-
+puerto         = 8002
+usar_windows   = si
+usuario        = sa
+password       =
+
+# ============================================================================
+#  SUCURSAL B (Computadora 3) : Suscriptor Pull
+# ============================================================================
+[sucursal_b]
+rol            = sucursal
+id_sucursal    = 3
+host           = BRAYANCR
+instancia      = MSSQLSERVER
+base           = BD_Sucursal_B
+prefijo_folio  = SUCB-
+puerto         = 8003
+usar_windows   = si
+usuario        = sa
+password       =

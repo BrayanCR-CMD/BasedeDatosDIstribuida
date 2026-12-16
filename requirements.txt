@@ -1,0 +1,8 @@
+# Dependencias del proyecto (Python)
+# Solo se requiere el controlador de SQL Server para Python.
+# La interfaz web y el servidor de cada nodo usan la libreria estandar de Python.
+pyodbc>=5.0
+
+# Requisito del sistema (NO es pip): "ODBC Driver 17 for SQL Server".
+# En Windows normalmente ya viene instalado. Verifica con:
+#   python -c "import pyodbc; print(pyodbc.drivers())"
